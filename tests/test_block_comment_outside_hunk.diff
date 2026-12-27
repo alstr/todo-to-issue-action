@@ -1,0 +1,12 @@
+diff --git a/tests/fixtures/block_comment_outside_hunk.py b/tests/fixtures/block_comment_outside_hunk.py
+index 1a2b3c4..5d6e7f8 100644
+--- a/tests/fixtures/block_comment_outside_hunk.py
++++ b/tests/fixtures/block_comment_outside_hunk.py
+@@ -2,6 +2,7 @@
+ 
+ This is a long docstring. The block comment markers around it
+ are not part of the diff hunk below, while the TODO added
++    TODO: Find block comments using the whole file
+ in the middle still needs to be detected as a comment.
+ More text follows here to keep the closing marker out.
+ Even more text to be sure the context window is exceeded.

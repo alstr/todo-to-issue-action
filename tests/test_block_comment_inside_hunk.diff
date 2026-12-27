@@ -1,0 +1,12 @@
+diff --git a/tests/fixtures/block_comment_inside_hunk.py b/tests/fixtures/block_comment_inside_hunk.py
+new file mode 100644
+index 0000000..e69de29
+--- /dev/null
++++ b/tests/fixtures/block_comment_inside_hunk.py
+@@ -0,0 +1,6 @@
++def documented_function():
++    """TODO: Inline docstring todo
++
++    Some description here.
++    """
++    return 1
