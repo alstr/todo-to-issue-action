@@ -2,6 +2,7 @@ import json
 import os
 import unittest
 
+from LineStatus import LineStatus
 from TodoParser import TodoParser
 
 
@@ -453,3 +454,29 @@ class CustomLanguageUrlTest(BaseCustomLanguageTests.BaseTest):
     def tearDown(self):
         del os.environ['INPUT_LANGUAGES']
         del os.environ['INPUT_NO_STANDARD']
+
+
+class FullFileBlockCommentTest(unittest.TestCase):
+    # Check that TODOs added inside block comments are still found when the
+    # block comment markers themselves are not part of the diff hunk, using
+    # the current version of the file, and that block comments that are fully
+    # part of the hunk are not detected twice.
+    def setUp(self):
+        parser = TodoParser()
+        self.raw_issues = []
+        with open('syntax.json', 'r') as syntax_json:
+            parser.syntax_dict = json.load(syntax_json)
+        with open('tests/test_block_comment_outside_hunk.diff', 'r') as diff_file:
+            self.raw_issues.extend(parser.parse(diff_file))
+        with open('tests/test_block_comment_inside_hunk.diff', 'r') as diff_file:
+            self.raw_issues.extend(parser.parse(diff_file))
+
+    def test_todo_with_markers_outside_hunk(self):
+        issues = get_issues_for_fields(self.raw_issues, {'title': 'Find block comments using the whole file'})
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].status, LineStatus.ADDED)
+        self.assertEqual(issues[0].start_line, 5)
+
+    def test_todo_with_markers_inside_hunk_is_not_duplicated(self):
+        issues = get_issues_for_fields(self.raw_issues, {'title': 'Inline docstring todo'})
+        self.assertEqual(len(issues), 1)

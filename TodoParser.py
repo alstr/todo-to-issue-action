@@ -293,7 +293,10 @@ class TodoParser(object):
 
                     # analyze the set of old lines and new lines separately, so that we don't, for example,
                     # accidentally treat deleted lines as if they were being added in this diff
+                    new_side_start = None
                     for block_lines in [old, new]:
+                        if block_lines is new:
+                            new_side_start = len(contiguous_comments_and_positions)
                         # convert list to string
                         block_lines_str = '\n'.join(block_lines)
                         # search for the pattern within the hunk and
@@ -356,6 +359,14 @@ class TodoParser(object):
                                 # set end line of first section relative to its start
                                 contiguous_comments_and_positions[-1]['end'] = contiguous_comments_and_positions[-1]['start'] + num_lines_in_first_section
 
+                    # A block comment may start before the hunk, in which case its markers
+                    # are not part of the diff and TODOs added inside it would be missed.
+                    # Check the current version of the file for such block comments.
+                    if new_side_start is not None:
+                        contiguous_comments_and_positions.extend(
+                            self._get_full_file_block_comments(
+                                block, marker, new, contiguous_comments_and_positions[new_side_start:]))
+
                 for comment_and_position in contiguous_comments_and_positions:
                     extracted_issues = self._extract_issue_if_exists(comment_and_position, marker, block)
                     if extracted_issues:
@@ -413,6 +424,39 @@ class TodoParser(object):
         if marker['type'] == 'block':
             return bool(re.match(fr'^[\s\+\-]*{marker["pattern"]["start"]}.*{marker["pattern"]["end"]}\s*$', line))
         return False
+
+    def _get_full_file_block_comments(self, block, marker, new_lines, new_side_comments):
+        """
+        Check the current version of the file for block comments that contain added lines.
+
+        Block comments can start before the hunk, in which case their markers are not part
+        of the diff and TODOs added inside them would otherwise be missed. Only added
+        lines that are not already covered by the hunk-based comments are included, so
+        block comments that are fully part of the hunk are not detected twice.
+        """
+        try:
+            with open(os.path.join(os.getcwd(), block['file']), 'r') as source_file:
+                source = source_file.read()
+        except (OSError, UnicodeDecodeError):
+            return []
+        covered = set()
+        for comment in new_side_comments:
+            covered.update(range(comment['start'], comment['end'] + 1))
+        pattern = re.compile(marker['pattern']['start'] + r'.*?' + marker['pattern']['end'], re.DOTALL)
+        comments = []
+        for match in pattern.finditer(source):
+            start_line = source.count('\n', 0, match.start()) + 1
+            end_line = source.count('\n', 0, match.end() - 1) + 1
+            added_lines = [(i, line) for i, line in enumerate(new_lines)
+                          if line.startswith('+') and i not in covered
+                          and start_line <= block['added_start_line'] + i <= end_line]
+            if added_lines:
+                comments.append({
+                    'start': added_lines[0][0],
+                    'end': added_lines[-1][0],
+                    'comment': '\n'.join(line for _, line in added_lines)
+                })
+        return comments
 
     def _extract_issue_if_exists(self, comment_block, marker, hunk_info):
         """Check this comment for TODOs, and if found, build an Issue object."""
